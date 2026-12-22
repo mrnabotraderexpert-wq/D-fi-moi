@@ -18,9 +18,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Decompresser le ZIP
+        run: |
+          for z in *.zip; do [ -f "$z" ] && unzip -o -j "$z" -d site; done
+          [ -d site ] || { mkdir site; cp index.html app.js sw.js manifest.webmanifest icon.png site/; }
+          test -f site/index.html && test -f site/app.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4
