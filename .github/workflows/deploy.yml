@@ -22,8 +22,9 @@ jobs:
         run: |
           mkdir src
           z=$(ls *.zip 2>/dev/null | sort -V | tail -1)
-          if [ -n "$z" ]; then unzip -o -j "$z" -d src; else cp index.html confidentialite.html 0*.js sw.js manifest.webmanifest icon.png og.jpg src/; fi
-          test -f src/index.html && test -f src/09-demarrage.js
+          if [ -n "$z" ]; then unzip -o -j "$z" -d src; else cp index.html confidentialite.html 0*.js sw.js manifest.webmanifest icon.png og.jpg splash.gif robots.txt sitemap.xml src/; fi
+          mkdir -p src/audio; mv src/*.mp3 src/audio/ 2>/dev/null || true
+          test -f src/index.html && test -f src/09-demarrage.js && test -f src/splash.gif
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - uses: actions/setup-java@v4
@@ -35,7 +36,8 @@ jobs:
           PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           test -n "$KEY" && test -n "$PASS" || { echo "Ajoutez les 2 secrets KEYSTORE_BASE64 et KEYSTORE_PASSWORD"; exit 1; }
-          mkdir www && cp index.html confidentialite.html 0*.js sw.js manifest.webmanifest icon.png www/
+          mkdir www && cp index.html confidentialite.html 0*.js sw.js manifest.webmanifest icon.png splash.gif www/
+          cp -r audio www/
           npm init -y && npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/share@7 @capacitor/filesystem@7
           npx cap init "DEFI MOI" ml.defimoi.app --web-dir www && npx cap add android
           sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><application#' android/app/src/main/AndroidManifest.xml
@@ -48,7 +50,11 @@ jobs:
             cp $R/mipmap-$n/ic_launcher.png $R/mipmap-$n/ic_launcher_round.png
             convert icon.png -resize $((f*68/100))x$((f*68/100)) -background none -gravity center -extent ${f}x${f} $R/mipmap-$n/ic_launcher_foreground.png
           done
-          sed -i 's/#FFFFFF/#1B1064/' $R/values/ic_launcher_background.xml
+          sed -i 's/#FFFFFF/#000000/' $R/values/ic_launcher_background.xml
+          for p in $R/drawable*/splash.png; do
+            dim=$(identify -format '%wx%h' $p); m=$(identify -format '%[fx:int(min(w,h)*0.6)]' $p)
+            convert icon.png -resize ${m}x${m} -background black -gravity center -extent $dim $p
+          done
           (cd android && ./gradlew assembleRelease)
           echo "$KEY" | base64 -d > cle.p12
           TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
@@ -57,7 +63,8 @@ jobs:
       - name: Préparer le site
         working-directory: src
         run: |
-          mkdir ../_site && cp index.html confidentialite.html 0*.js sw.js manifest.webmanifest icon.png og.jpg defi-moi.apk ../_site/
+          mkdir ../_site && cp index.html confidentialite.html 0*.js sw.js manifest.webmanifest icon.png og.jpg splash.gif robots.txt sitemap.xml defi-moi.apk ../_site/
+          cp -r audio ../_site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
