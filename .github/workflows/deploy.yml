@@ -40,6 +40,14 @@ jobs:
           npx cap init "DEFI MOI" ml.defimoi.app --web-dir www && npx cap add android
           sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><application#' android/app/src/main/AndroidManifest.xml
           sed -i 's/versionCode 1$/versionCode ${{ github.run_number }}/' android/app/build.gradle
+          R=android/app/src/main/res
+          for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read n s f <<< "$d"
+            convert icon.png -resize ${s}x${s} $R/mipmap-$n/ic_launcher.png
+            cp $R/mipmap-$n/ic_launcher.png $R/mipmap-$n/ic_launcher_round.png
+            convert icon.png -resize $((f*68/100))x$((f*68/100)) -background none -gravity center -extent ${f}x${f} $R/mipmap-$n/ic_launcher_foreground.png
+          done
+          sed -i 's/#FFFFFF/#1B1064/' $R/values/ic_launcher_background.xml
           (cd android && ./gradlew assembleRelease)
           echo "$KEY" | base64 -d > cle.p12
           TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
