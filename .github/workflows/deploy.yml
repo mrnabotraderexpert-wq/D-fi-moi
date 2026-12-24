@@ -38,9 +38,10 @@ jobs:
           test -n "$KEY" && test -n "$PASS" || { echo "Ajoutez les 2 secrets KEYSTORE_BASE64 et KEYSTORE_PASSWORD"; exit 1; }
           mkdir www && cp index.html arena.html confidentialite.html 0*.js sw.js manifest.webmanifest icon.png splash.gif www/
           cp -r audio www/
-          npm init -y && npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/share@7 @capacitor/filesystem@7
+          npm init -y && npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/share@7 @capacitor/filesystem@7 @capacitor/app@7
           npx cap init "DEFI MOI" ml.defimoi.app --web-dir www && npx cap add android
           sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#</activity>#<intent-filter android:autoVerify="true"><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="defimoi.click"/></intent-filter></activity>#' android/app/src/main/AndroidManifest.xml
           sed -i 's/versionCode 1$/versionCode ${{ github.run_number }}/' android/app/build.gradle
           command -v convert >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick; }
           R=android/app/src/main/res
@@ -62,9 +63,16 @@ jobs:
           $TOOLS/apksigner sign --ks cle.p12 --ks-key-alias defimoi --ks-pass env:PASS --key-pass env:PASS --out defi-moi.apk aligne.apk
       - name: Préparer le site
         working-directory: src
+        env:
+          PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           mkdir ../_site && cp index.html arena.html confidentialite.html 0*.js sw.js manifest.webmanifest icon.png og.jpg splash.gif robots.txt sitemap.xml defi-moi.apk ../_site/
           cp -r audio ../_site/
+          # Autorise Android à ouvrir les liens defimoi.click dans l'application
+          SHA=$(keytool -list -v -keystore cle.p12 -storetype PKCS12 -alias defimoi -storepass "$PASS" | sed -n 's/.*SHA256: //p' | head -1)
+          test -n "$SHA"
+          mkdir -p ../_site/.well-known
+          printf '[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"ml.defimoi.app","sha256_cert_fingerprints":["%s"]}}]' "$SHA" > ../_site/.well-known/assetlinks.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
