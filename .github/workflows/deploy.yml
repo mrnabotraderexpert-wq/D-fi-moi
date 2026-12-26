@@ -22,9 +22,8 @@ jobs:
         run: |
           mkdir src
           z=$(ls *.zip 2>/dev/null | sort -V | tail -1)
-          if [ -n "$z" ]; then unzip -o -j "$z" -d src; else cp index.html arena.html confidentialite.html 0*.js sw.js manifest.webmanifest icon.png og.jpg splash.gif robots.txt sitemap.xml src/; fi
-          mkdir -p src/audio; mv src/*.mp3 src/audio/ 2>/dev/null || true
-          test -f src/index.html && test -f src/arena.html && test -f src/09-demarrage.js && test -f src/splash.gif
+          if [ -n "$z" ]; then unzip -o -j "$z" -d src; mkdir -p src/audio; mv src/*.mp3 src/audio/ 2>/dev/null || true; else cp index.html arena.html confidentialite.html theme.css 0*.js sw.js manifest.webmanifest icon.png og.jpg splash.gif robots.txt sitemap.xml src/; fi
+          test -f src/index.html && test -f src/09-demarrage.js
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - uses: actions/setup-java@v4
@@ -36,14 +35,16 @@ jobs:
           PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           test -n "$KEY" && test -n "$PASS" || { echo "Ajoutez les 2 secrets KEYSTORE_BASE64 et KEYSTORE_PASSWORD"; exit 1; }
-          mkdir www && cp index.html arena.html confidentialite.html 0*.js sw.js manifest.webmanifest icon.png splash.gif www/
-          cp -r audio www/
+          mkdir www && cp index.html arena.html confidentialite.html theme.css 0*.js sw.js manifest.webmanifest icon.png splash.gif www/
+          if [ -d audio ]; then cp -r audio www/; fi
+          curl -fsSL https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js -o www/supabase.js
+          sed -i 's#https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2#supabase.js#' www/index.html www/arena.html
           npm init -y && npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/share@7 @capacitor/filesystem@7 @capacitor/app@7
           npx cap init "DEFI MOI" ml.defimoi.app --web-dir www && npx cap add android
-          sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><application#' android/app/src/main/AndroidManifest.xml
-          sed -i 's#</activity>#<intent-filter android:autoVerify="true"><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="defimoi.click"/></intent-filter></activity>#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/><uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/><application#' android/app/src/main/AndroidManifest.xml
           sed -i 's/versionCode 1$/versionCode ${{ github.run_number }}/' android/app/build.gradle
-          command -v convert >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick; }
+          H=defimoi.click
+          [ -z "$H" ] || sed -i "s#</activity>#<intent-filter android:autoVerify=\"true\"><action android:name=\"android.intent.action.VIEW\"/><category android:name=\"android.intent.category.DEFAULT\"/><category android:name=\"android.intent.category.BROWSABLE\"/><data android:scheme=\"https\" android:host=\"$H\"/></intent-filter></activity>#" android/app/src/main/AndroidManifest.xml
           R=android/app/src/main/res
           for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
             IFS=: read n s f <<< "$d"
@@ -52,10 +53,7 @@ jobs:
             convert icon.png -resize $((f*68/100))x$((f*68/100)) -background none -gravity center -extent ${f}x${f} $R/mipmap-$n/ic_launcher_foreground.png
           done
           sed -i 's/#FFFFFF/#000000/' $R/values/ic_launcher_background.xml
-          for p in $R/drawable*/splash.png; do
-            dim=$(identify -format '%wx%h' $p); m=$(identify -format '%[fx:int(min(w,h)*0.6)]' $p)
-            convert icon.png -resize ${m}x${m} -background black -gravity center -extent $dim $p
-          done
+          for p in $R/drawable*/splash.png; do d=$(identify -format '%wx%h' $p); m=$(identify -format '%[fx:int(min(w,h)*0.6)]' $p); convert icon.png -resize ${m}x${m} -background black -gravity center -extent $d $p; done
           (cd android && ./gradlew assembleRelease)
           echo "$KEY" | base64 -d > cle.p12
           TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
@@ -66,8 +64,8 @@ jobs:
         env:
           PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          mkdir ../_site && cp index.html arena.html confidentialite.html 0*.js sw.js manifest.webmanifest icon.png og.jpg splash.gif robots.txt sitemap.xml defi-moi.apk ../_site/
-          cp -r audio ../_site/
+          mkdir ../_site && cp index.html arena.html confidentialite.html theme.css 0*.js sw.js manifest.webmanifest icon.png og.jpg splash.gif robots.txt sitemap.xml defi-moi.apk ../_site/
+          if [ -d audio ]; then cp -r audio ../_site/; fi
           # Autorise Android à ouvrir les liens defimoi.click dans l'application
           SHA=$(keytool -list -v -keystore cle.p12 -storetype PKCS12 -alias defimoi -storepass "$PASS" | sed -n 's/.*SHA256: //p' | head -1)
           test -n "$SHA"
